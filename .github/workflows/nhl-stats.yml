@@ -1,4 +1,4 @@
-# Refreshes nhl-stats.json from the NHL's public stats API and commits it,
+# Refreshes nhl-stats.json from the NHL's public web API and commits it,
 # so the app on GitHub Pages always has current stats. Runs once each morning,
 # after the previous night's games are final; use "Run workflow" on the
 # Actions tab to refresh by hand.
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       refresh_last:
-        description: "Download last season's totals again (normally kept from the previous run)"
+        description: "Rebuild last season's totals from box scores (slow; normally kept from the previous run)"
         type: boolean
         default: false
 permissions:
@@ -18,9 +18,10 @@ concurrency: nhl-stats
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Pull stats
@@ -28,9 +29,11 @@ jobs:
         env:
           NHL_REFRESH_LAST: ${{ inputs.refresh_last && '1' || '' }}
       - name: Commit if changed
+        if: ${{ !cancelled() }}   # keep the days already downloaded even if the pull failed partway
         run: |
           git config user.name "stats-bot"
           git config user.email "stats-bot@users.noreply.github.com"
-          git add nhl-stats.json
+          mkdir -p data/nhl
+          git add nhl-stats.json data/nhl
           git diff --cached --quiet || git commit -m "NHL stats $(date -u +%Y-%m-%d)"
           git push
